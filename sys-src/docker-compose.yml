@@ -1,0 +1,132 @@
+services:
+  # -----------------------------------------------------------
+  # 1. Neo4j Graph Database
+  # -----------------------------------------------------------
+  neo4j_db:
+    image: neo4j:2025.10.1-bullseye
+    container_name: bdt_neo4j
+    restart: unless-stopped
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    environment:
+      - NEO4J_AUTH=${NEO4J_USER}/${NEO4J_PASSWORD}
+      - NEO4J_dbms_memory_heap_initial__size=3G
+      - NEO4J_dbms_memory_heap_max__size=6G
+    volumes:
+      - neo4j_data:/data
+    networks:
+      - bdt_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider localhost:7474 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # -----------------------------------------------------------
+  # 2. Ollama (LLM Generation)
+  # -----------------------------------------------------------
+  ollama_service:
+    image: ollama/ollama:latest
+    container_name: bdt_ollama
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - bdt_net
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    tty: true
+
+  # 2b. Ollama Model Puller
+  ollama_puller:
+    image: curlimages/curl
+    container_name: bdt_model_loader
+    depends_on:
+      - ollama_service
+    networks:
+      - bdt_net
+    entrypoint: >
+      /bin/sh -c "
+      echo 'Waiting for Ollama service...' &&
+      sleep 5 &&
+      echo 'Pulling model hf.co/unsloth/gemma-3n-E4B-it-GGUF...' &&
+      curl -X POST http://ollama_service:11434/api/pull -d '{\"name\": \"hf.co/unsloth/gemma-3n-E4B-it-GGUF\"}'"
+
+  # -----------------------------------------------------------
+  # 3. vLLM (Embeddings)
+  # -----------------------------------------------------------
+  vllm_service:
+    image: vllm/vllm-openai:latest
+    container_name: bdt_vllm
+    restart: unless-stopped
+    ipc: host
+    command: >
+      --model intfloat/multilingual-e5-large
+      --gpu-memory-utilization 0.2
+      --host 0.0.0.0
+      --port 8000
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+    networks:
+      - bdt_net
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # -----------------------------------------------------------
+  # 4. Streamlit Application
+  # -----------------------------------------------------------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bdt_app
+    ports:
+      - "8501:8501"
+    environment:
+      - NEO4J_URI=${NEO4J_URI}
+      - NEO4J_USER=${NEO4J_USER}
+      - NEO4J_PASSWORD=${NEO4J_PASSWORD}
+      - LLM_HOST=${LLM_HOST}
+      - LLM_PORT=${LLM_PORT}
+      - LLM_EMBED_PORT=${LLM_EMBED_PORT}
+      - EMBEDDING_HOST=${EMBEDDING_HOST}
+      - ADMIN_DELETE_PASSWORD=${ADMIN_DELETE_PASSWORD}
+    volumes:
+      - .:/app
+    depends_on:
+      neo4j_db:
+        condition: service_healthy
+      vllm_service:
+        condition: service_started
+      ollama_service:
+        condition: service_started
+    networks:
+      - bdt_net
+
+# -----------------------------------------------------------
+# Networks & Volumes
+# -----------------------------------------------------------
+networks:
+  bdt_net:
+    driver: bridge
+
+volumes:
+  neo4j_data:
+  ollama_data:
+  hf_cache:
