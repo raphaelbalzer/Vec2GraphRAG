@@ -65,7 +65,7 @@ Vec2GraphRAG follows a **containerized microservices architecture** orchestrated
 ┌──────────────────────────────────────────────────────────┐
 │                  Streamlit Application                   │
 │            (Chat · Database · Settings)                  │
-└───────┬────────────────┬─────────────────┬──────────────┘
+└───────┬────────────────┬─────────────────┬───────────────┘
         │ Bolt :7687     │ HTTP :8000      │ HTTP :11434
         ▼                ▼                 ▼
 ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  ┌────────────────────┐
@@ -280,12 +280,10 @@ If you use Vec2GraphRAG in your research, please cite the technical report:
 ```bibtex
 @techreport{balzer2026vec2graphrag,
   title     = {Vec2GraphRAG: Vector-Supported to Graph-Augmented RAG},
-  author    = {Balzer, Raphael and Rute, Christian and S{\"u}{\ss}, Hannes and Paulus, Kevin},
+  author    = {Balzer, Raphael and Rute, Christian and Suess, Hannes and Paulus, Kevin},
   year      = {2026},
   month     = {March},
-  number    = {CL-TR-2026-42},
-  institution = {Ostbayerische Technische Hochschule Amberg-Weiden, Department of Electrical Engineering, Media, and Computer Science},
-  address   = {Amberg, Germany}
+  doi       = {10.13140/RG.2.2.16697.94563}
 }
 ```
 
